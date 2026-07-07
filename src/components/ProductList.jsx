@@ -1,15 +1,14 @@
-import ProductCard from "./ProductCard";
+import ProductCard from './ProductCard';
 
-function ProductList({ products, onTambah }) {
+function ProductList({ products, onTambah, onSelect }) {
   return (
     <div className="product-list">
       {products.map((product) => (
         <ProductCard
           key={product.id}
-          nama={product.nama}
-          harga={product.harga}
-          stok={product.stok}
+          product={product}
           onTambah={() => onTambah(product)}
+          onSelect={() => onSelect(product)} // Ini wajib ada
         />
       ))}
     </div>

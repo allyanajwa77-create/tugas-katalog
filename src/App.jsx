@@ -1,191 +1,106 @@
 import { useState, useEffect } from "react";
-import { products } from "./data/products";
-
 import ProductList from "./components/ProductList";
 import CartSidebar from "./components/CartSidebar";
 import CheckoutForm from "./components/CheckoutForm";
-
+import ProductDetail from "./components/ProductDetail";
 import "./App.css";
 
 function App() {
-  const [cart, setCart] = useState([]);
+  const [products, setProducts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [cart, setCart] = useState(() => {
+    const saved = localStorage.getItem('cart');
+    return saved ? JSON.parse(saved) : [];
+  });
+  
   const [query, setQuery] = useState("");
-  const [kategori, setKategori] = useState("Semua");
-
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [kategori, setKategori] = useState("all");
+  const [sortBy, setSortBy] = useState("default");
+  const [selectedProduct, setSelectedProduct] = useState(null);
   const [nama, setNama] = useState("");
   const [email, setEmail] = useState("");
-
   const [errors, setErrors] = useState({});
   const [pesanCheckout, setPesanCheckout] = useState("");
 
-  // App Loaded
   useEffect(() => {
-    console.log("App loaded");
+    fetch('https://fakestoreapi.com/products')
+      .then(res => res.json())
+      .then(data => { setProducts(data); setLoading(false); })
+      .catch(() => { setLoading(false); });
   }, []);
 
-  // Update title
   useEffect(() => {
-    document.title = `Keranjang (${cart.length})`;
+    const timer = setTimeout(() => setDebouncedSearch(query), 300);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  useEffect(() => {
+    localStorage.setItem('cart', JSON.stringify(cart));
   }, [cart]);
 
-  // Tambah produk ke cart
   const tambahKeCart = (product) => {
-    setCart([...cart, product]);
+    setCart((prevCart) => {
+      const existingIndex = prevCart.findIndex((item) => item.id === product.id);
+      if (existingIndex !== -1) {
+        const newCart = [...prevCart];
+        newCart[existingIndex].quantity = (newCart[existingIndex].quantity || 1) + 1;
+        return newCart;
+      }
+      return [...prevCart, { ...product, quantity: 1 }];
+    });
   };
 
-  // Hapus item dari cart
   const hapusItem = (index) => {
-    const cartBaru = [...cart];
-    cartBaru.splice(index, 1);
-    setCart(cartBaru);
+    const newCart = [...cart];
+    newCart.splice(index, 1);
+    setCart(newCart);
   };
 
-  // Validasi form
-  const validate = () => {
-    const newErrors = {};
+  const filteredProducts = products.length > 0 
+    ? products.filter(p => (p?.title?.toLowerCase() || "").includes(debouncedSearch.toLowerCase()) && (kategori === "all" || p?.category === kategori))
+        .sort((a, b) => {
+          if (sortBy === "low-to-high") return a.price - b.price;
+          if (sortBy === "high-to-low") return b.price - a.price;
+          return 0;
+        })
+    : [];
 
-    if (!nama.trim()) {
-      newErrors.nama = "Nama wajib diisi";
-    } else if (nama.trim().length < 3) {
-      newErrors.nama = "Nama minimal 3 karakter";
-    }
-
-    if (!email.trim()) {
-      newErrors.email = "Email wajib diisi";
-    } else if (!email.includes("@")) {
-      newErrors.email = "Email harus mengandung @";
-    }
-
-    setErrors(newErrors);
-
-    return Object.keys(newErrors).length === 0;
-  };
-
-  const formValid =
-    nama.trim().length >= 3 &&
-    email.includes("@");
-
-  const canCheckout =
-    formValid &&
-    cart.length > 0;
-
-  // Checkout
-  const handleCheckout = (e) => {
-    e.preventDefault();
-
-    if (!validate()) return;
-
-    if (cart.length === 0) {
-      setPesanCheckout(
-        "Keranjang masih kosong"
-      );
-      return;
-    }
-
-    setPesanCheckout(
-      `Terima kasih ${nama}, pesanan berhasil dibuat!`
-    );
-
-    setCart([]);
-    setNama("");
-    setEmail("");
-    setErrors({});
-  };
-
-  // Search + Filter
-  const filteredProducts = products.filter(
-    (product) => {
-      const cocokNama =
-        product.nama
-          .toLowerCase()
-          .includes(
-            query.toLowerCase()
-          );
-
-      const cocokKategori =
-        kategori === "Semua" ||
-        product.kategori === kategori;
-
-      return (
-        cocokNama &&
-        cocokKategori
-      );
-    }
-  );
+  if (loading) return <div>Loading...</div>;
 
   return (
     <div className="container">
       <h1>🛒 Mini Product Catalog</h1>
-
-      {/* Search */}
-      <div className="search-box">
-        <input
-          type="text"
-          placeholder="Cari produk..."
-          value={query}
-          onChange={(e) =>
-            setQuery(e.target.value)
-          }
-        />
-      </div>
-
+      <input className="search-box" type="text" placeholder="Cari..." onChange={(e) => setQuery(e.target.value)} />
+      
       <div className="filter-buttons">
-        <button
-          onClick={() =>
-            setKategori("Semua")
-          }
-        >
-          Semua
-        </button>
-
-        <button
-          onClick={() =>
-            setKategori("Makanan")
-          }
-        >
-          Makanan
-        </button>
-
-        <button
-          onClick={() =>
-            setKategori("Minuman")
-          }
-        >
-          Minuman
-        </button>
+        <button onClick={() => setKategori("all")}>Semua</button>
+        <button onClick={() => setKategori("men's clothing")}>Pria</button>
+        <button onClick={() => setKategori("women's clothing")}>Wanita</button>
+        <button onClick={() => setKategori("electronics")}>Elektronik</button>
+        <button onClick={() => setKategori("jewelery")}>Perhiasan</button>
+        
+        <select onChange={(e) => setSortBy(e.target.value)} style={{ marginLeft: '10px' }}>
+          <option value="default">Urutkan Harga</option>
+          <option value="low-to-high">Termurah</option>
+          <option value="high-to-low">Termahal</option>
+        </select>
       </div>
 
-      {/* Layout Utama */}
       <div className="main-layout">
-
-        {/* Produk */}
         <div className="catalog-section">
-          <ProductList
-            products={filteredProducts}
-            onTambah={tambahKeCart}
-          />
+          <ProductList products={filteredProducts} onTambah={tambahKeCart} onSelect={setSelectedProduct} />
         </div>
-
-        {/* Sidebar */}
         <div className="sidebar-section">
-          <CartSidebar
-            cart={cart}
-            onHapus={hapusItem}
-          />
-
-          <CheckoutForm
-            nama={nama}
-            setNama={setNama}
-            email={email}
-            setEmail={setEmail}
-            errors={errors}
-            onCheckout={handleCheckout}
-            canCheckout={canCheckout}
-            pesanCheckout={pesanCheckout}
+          <CartSidebar cart={cart} onHapus={hapusItem} />
+          <CheckoutForm 
+            nama={nama} setNama={setNama} email={email} setEmail={setEmail} 
+            errors={errors} canCheckout={cart.length > 0} pesanCheckout={pesanCheckout} 
+            onCheckout={(e) => { e.preventDefault(); setPesanCheckout("Pesanan berhasil!"); setCart([]); }} 
           />
         </div>
-
       </div>
+      {selectedProduct && <ProductDetail product={selectedProduct} onClose={() => setSelectedProduct(null)} />}
     </div>
   );
 }
